@@ -10,6 +10,19 @@ Your task is to containerize this application using Docker and Docker Compose. Y
 
 Once completed, users should be able to run the entire application with a single command: `docker-compose up`.
 
+### Running with Docker Compose
+
+From the project root, build and start both services:
+
+```bash
+docker compose up --build
+```
+
+Open the frontend at `http://localhost:3000`. The API is available at
+`http://localhost:5000/api/recipes`. Recipe data is stored in a named volume and
+is retained when the containers are stopped. Stop the services with `Ctrl+C`,
+then run `docker compose down` to remove the containers.
+
 Good luck! 🚀
 
 ## Local Development Setup
