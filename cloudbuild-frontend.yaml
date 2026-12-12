@@ -1,0 +1,40 @@
+steps:
+  # Build the frontend Docker image with the backend API URL.
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '--build-arg'
+      - 'VITE_API_URL=https://recipe-backend-475059927275.us-central1.run.app'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/app-frontend'
+      - './frontend'
+
+  # Push the image to Container Registry.
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'gcr.io/$PROJECT_ID/app-frontend'
+
+  # Deploy to Cloud Run.
+  - name: 'gcr.io/cloud-builders/gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'app-frontend'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/app-frontend'
+      - '--platform'
+      - 'managed'
+      - '--region'
+      - 'us-central1'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '80'
+
+images:
+  - 'gcr.io/$PROJECT_ID/app-frontend'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+# also changed this file with git copilot to fix the issue with the cloudbuild-frontend.yaml file.
