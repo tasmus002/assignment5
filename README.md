@@ -69,9 +69,16 @@ Cloud Run's local filesystem is temporary, so the deployed backend uses Cloud
 SQL for persistent recipe storage. Before deploying, create a PostgreSQL
 instance named `recipe-db` in `us-central1`, a database named `recipes`, and a
 database user named `recipe_app`. Store that user's password in Secret Manager
-as `recipe-db-password`. The Cloud Build service account needs the Cloud SQL
-Client role and permission to access that secret. Enable the Cloud SQL Admin
-and Secret Manager APIs for the project.
+as `recipe-db-password`. The deploy config runs the service as
+`recipe-backend@<PROJECT_ID>.iam.gserviceaccount.com`; that Cloud Run runtime
+account needs the Cloud SQL Client role and Secret Manager Secret Accessor
+permission for the password secret.
+
+The Cloud Build execution account also needs permission to deploy Cloud Run,
+act as the runtime account, and update the service IAM policy for
+`--allow-unauthenticated`. If the API should be public, the service must allow
+`allUsers` the Cloud Run Invoker role. Enable the Cloud SQL Admin and Secret
+Manager APIs for the project.
 
 Deploy with:
 

@@ -28,6 +28,8 @@ steps:
       - '--allow-unauthenticated'
       - '--port'
       - '5000'
+      - '--service-account'
+      - 'recipe-backend@$PROJECT_ID.iam.gserviceaccount.com'
       - '--add-cloudsql-instances'
       - '$PROJECT_ID:us-central1:${_DB_INSTANCE}'
       - '--set-env-vars'
