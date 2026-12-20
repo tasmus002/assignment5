@@ -1,5 +1,6 @@
 const request = require('supertest');
 const app = require('../server');
+const db = require('../database');
 
 describe('Recipe API Tests', () => {
   let server;
@@ -9,8 +10,17 @@ describe('Recipe API Tests', () => {
     server = app.listen(5001);
   });
 
-  afterAll(() => {
-    server.close();
+  afterAll(async () => {
+    await new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    });
+    await db.close();
   });
 
   describe('GET /api/recipes', () => {

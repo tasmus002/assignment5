@@ -195,10 +195,26 @@ async function deleteRecipe(id) {
   return result.changes;
 }
 
+function close() {
+  if (usePostgres) {
+    return db.end();
+  }
+  return new Promise((resolve, reject) => {
+    db.close((error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
 module.exports = {
   initialize,
   allRecipes,
   recipeById,
   createRecipe,
-  deleteRecipe
+  deleteRecipe,
+  close
 };

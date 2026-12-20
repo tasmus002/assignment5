@@ -1,107 +1,127 @@
-name: Task Tracker CI/CD Pipeline
+name: Recipe Sharing CI/CD
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  test-and-deploy:
+  test:
     runs-on: ubuntu-latest
-    
     steps:
-    - name: Checkout Task Tracker code
-      uses: actions/checkout@v4
-    
-    - name: Set up Node.js for Task Tracker
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        cache-dependency-path: |
-          backend/package-lock.json
-          frontend/package-lock.json
-    
-    - name: Install Task Tracker backend dependencies
-      run: |
-        cd backend
-        npm ci
-    
-    - name: Install Task Tracker frontend dependencies
-      run: |
-        cd frontend
-        npm ci
-    
-    - name: Test Task Tracker API
-      run: |
-        cd backend
-        npm test
-    
-    - name: Test Task Tracker frontend
-      run: |
-        cd frontend
-        npm test
-    
-    - name: Authenticate to Google Cloud
-      if: success()
-      uses: google-github-actions/auth@v1
-      with:
-        credentials_json: ${{ secrets.GCP_SA_KEY }}
-        project_id: ${{ secrets.GCP_PROJECT_ID }}
-    
-    - name: Set up Google Cloud CLI
-      if: success()
-      uses: google-github-actions/setup-gcloud@v1
-      with:
-        project_id: ${{ secrets.GCP_PROJECT_ID }}
-    
-    - name: Configure Docker for Task Tracker deployment
-      if: success()
-      run: gcloud auth configure-docker
-    
-    - name: Build and push Task Tracker backend
-      if: success()
-      run: |
-        cd backend
-        docker build -t gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-backend:${{ github.sha }} .
-        docker push gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-backend:${{ github.sha }}
-    
-    - name: Build and push Task Tracker frontend
-      if: success()
-      run: |
-        cd frontend
-        # Get the backend URL for the Task Tracker frontend
-        BACKEND_URL=$(gcloud run services describe task-backend --region=${{ secrets.GCP_REGION }} --format='value(status.url)' 2>/dev/null || echo "https://task-backend-placeholder.run.app")
-        docker build --build-arg VITE_API_URL=$BACKEND_URL -t gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-frontend:${{ github.sha }} .
-        docker push gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-frontend:${{ github.sha }}
-    
-    - name: Deploy Task Tracker backend
-      if: success()
-      run: |
-        gcloud run deploy task-backend \
-          --image gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-backend:${{ github.sha }} \
-          --region ${{ secrets.GCP_REGION }} \
-          --platform managed \
-          --allow-unauthenticated \
-          --port 3000 \
-          --memory 512Mi \
-          --cpu 1
-    
-    - name: Deploy Task Tracker frontend
-      if: success()
-      run: |
-        gcloud run deploy task-frontend \
-          --image gcr.io/${{ secrets.GCP_PROJECT_ID }}/task-frontend:${{ github.sha }} \
-          --region ${{ secrets.GCP_REGION }} \
-          --platform managed \
-          --allow-unauthenticated \
-          --port 80 \
-          --memory 512Mi \
-          --cpu 1
-    
-    - name: Get Task Tracker URLs
-      if: success()
-      run: |
-        echo "Task Tracker Backend: $(gcloud run services describe task-backend --region=${{ secrets.GCP_REGION }} --format='value(status.url)')"
-        echo "Task Tracker Frontend: $(gcloud run services describe task-frontend --region=${{ secrets.GCP_REGION }} --format='value(status.url)')"
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Test backend
+        working-directory: backend
+        env:
+          DB_PATH: ':memory:'
+          NODE_ENV: test
+        run: npm test
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ secrets.GCP_REGION }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Configure Docker for Container Registry
+        run: gcloud auth configure-docker gcr.io --quiet
+
+      - name: Build and push recipe backend
+        run: |
+          docker build \
+            -t "gcr.io/${GCP_PROJECT_ID}/recipe-backend:${GITHUB_SHA}" \
+            ./backend
+          docker push "gcr.io/${GCP_PROJECT_ID}/recipe-backend:${GITHUB_SHA}"
+
+      - name: Deploy recipe backend
+        run: |
+          SQL_CONNECTION_NAME="${GCP_PROJECT_ID}:us-central1:recipe-db"
+          gcloud run deploy recipe-backend \
+            --image "gcr.io/${GCP_PROJECT_ID}/recipe-backend:${GITHUB_SHA}" \
+            --platform managed \
+            --region "${GCP_REGION}" \
+            --allow-unauthenticated \
+            --port 5000 \
+            --memory 512Mi \
+            --cpu 1 \
+            --service-account "recipe-backend@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+            --add-cloudsql-instances "${SQL_CONNECTION_NAME}" \
+            --set-env-vars "DB_HOST=/cloudsql/${SQL_CONNECTION_NAME},DB_NAME=recipes,DB_USER=recipe_app" \
+            --set-secrets "DB_PASSWORD=recipe-db-password:latest"
+
+      - name: Read recipe backend URL
+        id: backend-url
+        run: |
+          URL="$(gcloud run services describe recipe-backend \
+            --region "${GCP_REGION}" \
+            --format='value(status.url)')"
+          echo "url=${URL}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build and push recipe frontend
+        env:
+          BACKEND_URL: ${{ steps.backend-url.outputs.url }}
+        run: |
+          docker build \
+            --build-arg "VITE_API_URL=${BACKEND_URL}" \
+            -t "gcr.io/${GCP_PROJECT_ID}/recipe-frontend:${GITHUB_SHA}" \
+            ./frontend
+          docker push "gcr.io/${GCP_PROJECT_ID}/recipe-frontend:${GITHUB_SHA}"
+
+      - name: Deploy recipe frontend
+        run: |
+          gcloud run deploy recipe-frontend \
+            --image "gcr.io/${GCP_PROJECT_ID}/recipe-frontend:${GITHUB_SHA}" \
+            --platform managed \
+            --region "${GCP_REGION}" \
+            --allow-unauthenticated \
+            --port 80 \
+            --memory 512Mi \
+            --cpu 1
+
+      - name: Show deployed URLs
+        run: |
+          echo "Recipe backend: $(gcloud run services describe recipe-backend --region "${GCP_REGION}" --format='value(status.url)')"
+          echo "Recipe frontend: $(gcloud run services describe recipe-frontend --region "${GCP_REGION}" --format='value(status.url)')"
