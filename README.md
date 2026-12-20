@@ -63,6 +63,27 @@ Frontend will run on `http://localhost:3000` (or the next available port).
 - `DELETE /api/recipes/:id` - Delete recipe
 - `GET /api/health` - Health check
 
+## Cloud Run Backend Persistence
+
+Cloud Run's local filesystem is temporary, so the deployed backend uses Cloud
+SQL for persistent recipe storage. Before deploying, create a PostgreSQL
+instance named `recipe-db` in `us-central1`, a database named `recipes`, and a
+database user named `recipe_app`. Store that user's password in Secret Manager
+as `recipe-db-password`. The Cloud Build service account needs the Cloud SQL
+Client role and permission to access that secret. Enable the Cloud SQL Admin
+and Secret Manager APIs for the project.
+
+Deploy with:
+
+```bash
+gcloud builds submit --config cloudbuild-backend.yaml
+```
+
+The instance, database, user, and secret names can be changed in the
+`substitutions` section of `cloudbuild-backend.yaml`. The backend still uses
+SQLite for local development and Docker Compose. Recipes previously written to
+a Cloud Run SQLite file are not recoverable from that temporary filesystem.
+
 ## Project Structure
 ```bash
 recipe-app/

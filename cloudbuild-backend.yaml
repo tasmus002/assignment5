@@ -28,11 +28,21 @@ steps:
       - '--allow-unauthenticated'
       - '--port'
       - '5000'
+      - '--add-cloudsql-instances'
+      - '$PROJECT_ID:us-central1:${_DB_INSTANCE}'
+      - '--set-env-vars'
+      - 'DB_HOST=/cloudsql/$PROJECT_ID:us-central1:${_DB_INSTANCE},DB_NAME=${_DB_NAME},DB_USER=${_DB_USER}'
+      - '--set-secrets'
+      - 'DB_PASSWORD=${_DB_PASSWORD_SECRET}:latest'
 
 images:
   - 'gcr.io/$PROJECT_ID/recipe-backend'
 
+substitutions:
+  _DB_INSTANCE: 'recipe-db'
+  _DB_NAME: 'recipes'
+  _DB_USER: 'recipe_app'
+  _DB_PASSWORD_SECRET: 'recipe-db-password'
+
 options:
   logging: CLOUD_LOGGING_ONLY
-
-#changed with git copilot to fix the issue with the cloudbuild-backend.yaml file.

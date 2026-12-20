@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import './App.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -12,18 +12,23 @@ function App() {
     cookTime: ''
   })
   const [loading, setLoading] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const recipeRequest = useRef(0)
 
   useEffect(() => {
     fetchRecipes()
   }, [])
 
   const fetchRecipes = async () => {
+    const requestId = ++recipeRequest.current
     try {
       setLoading(true)
       const response = await fetch(`${API_URL}/api/recipes`)
       if (response.ok) {
         const data = await response.json()
-        setRecipes(data)
+        if (requestId === recipeRequest.current) {
+          setRecipes(data)
+        }
       }
     } catch (error) {
       console.error('Error fetching recipes:', error)
@@ -41,6 +46,7 @@ function App() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setSubmitError('')
     try {
       const response = await fetch(`${API_URL}/api/recipes`, {
         method: 'POST',
@@ -50,12 +56,17 @@ function App() {
         body: JSON.stringify(newRecipe),
       })
 
-      if (response.ok) {
-        setNewRecipe({ name: '', ingredients: '', instructions: '', cookTime: '' })
-        fetchRecipes()
+      if (!response.ok) {
+        throw new Error(`Failed to add recipe (${response.status})`)
       }
+
+      const savedRecipe = await response.json()
+      recipeRequest.current += 1
+      setRecipes((currentRecipes) => [savedRecipe, ...currentRecipes])
+      setNewRecipe({ name: '', ingredients: '', instructions: '', cookTime: '' })
     } catch (error) {
       console.error('Error adding recipe:', error)
+      setSubmitError('Could not save your recipe. Please try again.')
     }
   }
 
@@ -103,6 +114,7 @@ function App() {
               required
             />
             <button type="submit">Add Recipe</button>
+            {submitError && <p role="alert">{submitError}</p>}
           </form>
         </section>
 
